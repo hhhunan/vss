@@ -1,0 +1,88 @@
+services:
+  app:
+    build:
+      args:
+        USER: www-data
+        UID: 1000
+        GID: 1000
+      context: ./
+      dockerfile: Dockerfile
+    image: vss-app
+    container_name: vss-app
+    restart: unless-stopped
+    volumes:
+      - ./:/var/www
+      - ./docker/php/local.ini:/usr/local/etc/php/conf.d/local.ini
+    depends_on:
+      - db
+    networks:
+      - vss
+
+  webserver:
+    image: nginx:alpine
+    container_name: vss-webserver
+    restart: unless-stopped
+    depends_on:
+      - app
+    working_dir: /var/www
+    ports:
+      - "80:80"
+    volumes:
+      - ./:/var/www
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d/
+    networks:
+      - vss
+
+  db:
+    image: mysql:8.0
+    container_name: vss-db
+    restart: unless-stopped
+    environment:
+      - MYSQL_DATABASE=${DB_DATABASE}
+      - MYSQL_ROOT_PASSWORD=${DB_PASSWORD}
+      - MYSQL_PASSWORD=${DB_PASSWORD}
+      - MYSQL_USER=${DB_USERNAME}
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    networks:
+      - vss
+
+  redis:
+    image: redis:alpine
+    container_name: vss-redis
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - vss
+  horizon:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vss_horizon
+    restart: always
+    command: /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf
+    working_dir: /var/www
+    volumes:
+      - .:/var/www
+    stop_grace_period: 1h
+    depends_on:
+      - redis
+      - app
+    networks:
+      - vss
+networks:
+  vss:
+    driver: bridge
+
+volumes:
+  db_data:
+    driver: local
+  redis-data:
+    driver: local
+  media_data:
+    driver: local
